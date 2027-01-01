@@ -37,6 +37,7 @@ public sealed class SmartLibraryService(
     private FileSystemWatcher? _watcher;
     private SettleTracker _tracker = new(_settleTime, TimeProvider.System);
     private string _source = string.Empty;
+    private DateTime _nextReview;
 
     public SyncStatus Status { get; private set; } = new(true, "Aguardando o Jellyfin iniciar.");
 
@@ -153,10 +154,15 @@ public sealed class SmartLibraryService(
         }
 
         Status = CreateStatus(report, warnings);
-        if (configuration.MetadataReview < CurrentReview && await assistant.ReviewAsync(stoppingToken).ConfigureAwait(false))
+        if (configuration.MetadataReview < CurrentReview && DateTime.UtcNow >= _nextReview)
         {
-            configuration.MetadataReview = CurrentReview;
-            plugin.SaveConfiguration();
+            // Without internet each attempt is slow, so it must not delay every synchronization.
+            _nextReview = DateTime.UtcNow + _interval;
+            if (await assistant.ReviewAsync(stoppingToken).ConfigureAwait(false))
+            {
+                configuration.MetadataReview = CurrentReview;
+                plugin.SaveConfiguration();
+            }
         }
 
         return report.Waiting > 0 ? _settleTime + _debounce : _interval;

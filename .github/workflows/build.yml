@@ -43,12 +43,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build SmartLibrary.slnx -c Release "-p:JellyfinVersion=$JELLYFIN_PACKAGES"
-      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-      - run: python3 tests/integration/run.py "$JELLYFIN_IMAGE" "$PLUGIN"
       - uses: actions/upload-artifact@v7
         with:
           name: plugin
           path: ${{ env.PLUGIN }}
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: python3 tests/integration/run.py "$JELLYFIN_IMAGE" "$PLUGIN"
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

@@ -103,7 +103,7 @@ internal sealed partial class SubtitlePlanner
     private void AddFromSubfolder(IDictionary<string, string> links, ClassifiedFile subtitle)
     {
         var parts = subtitle.File.RelativePath.Split('/');
-        var index = Array.FindLastIndex(parts, parts.Length - 2, _folders.Contains);
+        var index = Array.FindLastIndex(parts[..^1], _folders.Contains);
         if (index < 0 || !_videos.TryGetValue(string.Join('/', parts[..index]), out var videos))
         {
             return;
