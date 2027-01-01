@@ -58,7 +58,7 @@ def wait(what, check, seconds=120):
 def items():
     found = call("GET", "/Items?recursive=true&includeItemTypes=Movie,Series,Episode&fields=Path,MediaSources")["Items"]
     return sorted(
-        (i["Type"], i.get("SeriesName") or i["Name"], i.get("ParentIndexNumber"), i.get("IndexNumber"), len(i.get("MediaSources") or []))
+        (i["Type"], i.get("SeriesName") or i["Name"], i.get("ParentIndexNumber") or 0, i.get("IndexNumber") or 0, i["Type"] == "Movie" and i.get("ProductionYear"), len(i.get("MediaSources") or []))
         for i in found), found
 
 
@@ -114,16 +114,16 @@ try:
     call("POST", "/Library/Refresh")
 
     base = [
-        ("Movie", "Quiet River", None, None, 1),
-        ("Series", "Harbor Lights", None, None, 0),
-        ("Episode", "Harbor Lights", 1, 1, 1),
-        ("Episode", "Harbor Lights", 1, 2, 2),
-        ("Series", "Vale Dourado", None, None, 0),
-        ("Episode", "Vale Dourado", 1, 45, 1),
+        ("Movie", "Quiet River (1984)", 0, 0, 1984, 1),
+        ("Series", "Harbor Lights", 0, 0, False, 0),
+        ("Episode", "Harbor Lights", 1, 1, False, 1),
+        ("Episode", "Harbor Lights", 1, 2, False, 2),
+        ("Series", "Vale Dourado", 0, 0, False, 0),
+        ("Episode", "Vale Dourado", 1, 45, False, 1),
     ]
-    expect("movies and shows separated, copies merged as versions", base + [("Movie", "Station 13", None, None, 1)])
+    expect("movies and shows separated, copies merged as versions", base + [("Movie", "Station 13 (1995)", 0, 0, 1995, 1)])
 
-    movie = next(i for i in items()[1] if i["Name"] == "Quiet River")
+    movie = next(i for i in items()[1] if i["Name"].startswith("Quiet River"))
     if call("GET", f"/Videos/{movie['Id']}/stream?static=true", raw=True) != clip.read_bytes():
         sys.exit("FAILED: the stream differs from the original file")
     print("ok: playback through the link is identical to the original")

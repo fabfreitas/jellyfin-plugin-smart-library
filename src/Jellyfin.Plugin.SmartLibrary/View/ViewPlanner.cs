@@ -70,7 +70,8 @@ public static partial class ViewPlanner
             // The longest match wins, so "Film.2.srt" belongs to "Film.2.mkv" and not to "Film.mkv".
             var owner = siblings
                 .Where(video => fileName.StartsWith(video.Stem + ".", StringComparison.OrdinalIgnoreCase))
-                .MaxBy(video => video.Stem.Length);
+                .OrderByDescending(video => video.Stem.Length)
+                .FirstOrDefault();
             if (owner.Link is not null)
             {
                 links[owner.Link + fileName[owner.Stem.Length..]] = file.File.FullPath;
