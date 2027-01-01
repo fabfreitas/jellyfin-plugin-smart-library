@@ -74,10 +74,9 @@ def identified():
     return True if got == {name: film for name, (_, film) in FILMS.items()} else got
 
 
-subprocess.run(["docker", "create", "--name", NAME, "-p", "127.0.0.1:18096:8096", "-v", f"{work}/drive:{work}/drive", IMAGE], check=True)
+subprocess.run(["docker", "run", "-d", "--name", NAME, "-p", "127.0.0.1:18096:8096", "-v", f"{work}/drive:{work}/drive",
+                "-v", f"{plugin}:/config/plugins/{plugin.name}", IMAGE], check=True)
 try:
-    subprocess.run(["docker", "cp", plugin, f"{NAME}:/config/plugins/"], check=False)
-    subprocess.run(["docker", "start", NAME], check=True)
     wait("server started", lambda: call("GET", "/Startup/User") is not None)
     password = secrets.token_hex(12)
     call("POST", "/Startup/Configuration", {"UICulture": "en-US", "MetadataCountryCode": "US", "PreferredMetadataLanguage": "en"})
