@@ -1,0 +1,52 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly check against the newest Jellyfin release.
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+env:
+  # Scheduled runs use the newest server and packages; every other run uses the supported version.
+  JELLYFIN_IMAGE: jellyfin/jellyfin:${{ github.event_name == 'schedule' && 'latest' || '12.4' }}
+  JELLYFIN_PACKAGES: ${{ github.event_name == 'schedule' && '*' || '12.4.0' }}
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test SmartLibrary.slnx -c Release "-p:JellyfinVersion=$JELLYFIN_PACKAGES"
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build SmartLibrary.slnx -c Release "-p:JellyfinVersion=$JELLYFIN_PACKAGES"
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: >-
+          python3 tests/integration/run.py "$JELLYFIN_IMAGE"
+          src/Jellyfin.Plugin.SmartLibrary/bin/Release/net10.0
+          tests/ViewTool/bin/Release/net10.0/ViewTool.dll
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Jellyfin.Plugin.SmartLibrary
+          path: src/Jellyfin.Plugin.SmartLibrary/bin/Release/net10.0/Jellyfin.Plugin.SmartLibrary.dll

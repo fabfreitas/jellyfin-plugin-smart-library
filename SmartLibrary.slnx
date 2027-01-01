@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Jellyfin.Plugin.SmartLibrary/Jellyfin.Plugin.SmartLibrary.csproj" />
+  <Project Path="tests/Jellyfin.Plugin.SmartLibrary.Tests/Jellyfin.Plugin.SmartLibrary.Tests.csproj" />
+  <Project Path="tests/ViewTool/ViewTool.csproj" />
+</Solution>
