@@ -1,7 +1,11 @@
 namespace Jellyfin.Plugin.SmartLibrary.View;
 
 /// <summary>Result of applying a plan to the view.</summary>
-public sealed record SyncResult(int Created, int Removed, int Kept, IReadOnlyList<string> Conflicts);
+public sealed record SyncResult(int Created, int Removed, int Kept, IReadOnlyList<string> Conflicts)
+{
+    /// <summary>Gets the absolute paths of the links created or removed.</summary>
+    public IReadOnlyList<string> Changed { get; init; } = [];
+}
 
 /// <summary>Creates and removes links. It never writes to, moves or deletes a real file.</summary>
 public sealed class ViewSynchronizer(string viewRoot, LinkManifest manifest)
@@ -28,7 +32,8 @@ public sealed class ViewSynchronizer(string viewRoot, LinkManifest manifest)
 
         manifest.Save(pending);
 
-        var removed = RemoveStale(owned, plan);
+        var changed = new List<string>();
+        var removed = RemoveStale(owned, plan, changed);
         int created = 0, kept = 0;
         var conflicts = new List<string>();
         var current = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -54,16 +59,17 @@ public sealed class ViewSynchronizer(string viewRoot, LinkManifest manifest)
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.CreateSymbolicLink(path, target);
                 created++;
+                changed.Add(path);
             }
 
             current[link] = target;
         }
 
         manifest.Save(current);
-        return new SyncResult(created, removed, kept, conflicts);
+        return new SyncResult(created, removed, kept, conflicts) { Changed = changed };
     }
 
-    private int RemoveStale(Dictionary<string, string> owned, IReadOnlyDictionary<string, string> plan)
+    private int RemoveStale(Dictionary<string, string> owned, IReadOnlyDictionary<string, string> plan, List<string> changed)
     {
         var removed = 0;
         foreach (var (link, target) in owned)
@@ -82,6 +88,7 @@ public sealed class ViewSynchronizer(string viewRoot, LinkManifest manifest)
 
             File.Delete(path);
             removed++;
+            changed.Add(path);
             RemoveEmptyFolders(Path.GetDirectoryName(path)!);
         }
 

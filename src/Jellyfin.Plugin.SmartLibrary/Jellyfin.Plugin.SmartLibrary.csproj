@@ -5,4 +5,7 @@
     <PackageReference Include="Jellyfin.Model" Version="$(JellyfinVersion)" ExcludeAssets="runtime" />
     <PackageReference Include="Jellyfin.Naming" Version="$(JellyfinVersion)" ExcludeAssets="runtime" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Configuration/configPage.html" />
+  </ItemGroup>
 </Project>

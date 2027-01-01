@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
   schedule:
@@ -13,6 +14,7 @@ permissions:
   contents: read
 
 env:
+  PLUGIN: src/Jellyfin.Plugin.SmartLibrary/bin/Release/net10.0/Jellyfin.Plugin.SmartLibrary.dll
   # Scheduled runs use the newest server and packages; every other run uses the supported version.
   JELLYFIN_IMAGE: jellyfin/jellyfin:${{ github.event_name == 'schedule' && 'latest' || '12.4' }}
   JELLYFIN_PACKAGES: ${{ github.event_name == 'schedule' && '*' || '12.4.0' }}
@@ -42,11 +44,29 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet build SmartLibrary.slnx -c Release "-p:JellyfinVersion=$JELLYFIN_PACKAGES"
       - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-      - run: >-
-          python3 tests/integration/run.py "$JELLYFIN_IMAGE"
-          src/Jellyfin.Plugin.SmartLibrary/bin/Release/net10.0
-          tests/ViewTool/bin/Release/net10.0/ViewTool.dll
+      - run: python3 tests/integration/run.py "$JELLYFIN_IMAGE" "$PLUGIN"
       - uses: actions/upload-artifact@v7
         with:
-          name: Jellyfin.Plugin.SmartLibrary
-          path: src/Jellyfin.Plugin.SmartLibrary/bin/Release/net10.0/Jellyfin.Plugin.SmartLibrary.dll
+          name: plugin
+          path: ${{ env.PLUGIN }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [unit, server]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugin
+          path: plugin
+      - name: Publish the tested plugin
+        run: |
+          version=$(python3 build/package.py plugin/Jellyfin.Plugin.SmartLibrary.dll out "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG")
+          test "v$version" = "$TAG"
+          gh release create "$TAG" out/* --title "$TAG" --generate-notes --verify-tag

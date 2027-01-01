@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <title>Smart Library</title>
+</head>
+<body>
+<div id="SmartLibraryPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-textarea">
+    <div data-role="content">
+        <div class="content-primary">
+            <h1>Smart Library</h1>
+            <p>Aponte uma pasta com filmes e séries misturados. Seus arquivos não são movidos, renomeados nem copiados.</p>
+
+            <form id="SmartLibraryForm">
+                <div class="inputContainer">
+                    <div style="display:flex;align-items:flex-end;gap:.5em">
+                        <div style="flex:1">
+                            <label class="inputLabel inputLabelUnfocused" for="slSource">Pasta de mídia</label>
+                            <input id="slSource" type="text" is="emby-input" required placeholder="/Volumes/MeuHD/Midia" />
+                        </div>
+                        <button id="slBrowse" is="emby-button" type="button" class="raised"><span>Escolher</span></button>
+                    </div>
+                    <div class="fieldDescription">Uma pasta dentro do disco, e não o disco inteiro.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="slMovies">Nome da biblioteca de filmes</label>
+                    <input id="slMovies" type="text" is="emby-input" required />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="slShows">Nome da biblioteca de séries</label>
+                    <input id="slShows" type="text" is="emby-input" required />
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="slLanguage">Idioma dos metadados</label>
+                    <select is="emby-select" id="slLanguage" class="emby-select-withcolor emby-select">
+                        <option value="en">Inglês</option>
+                        <option value="pt-BR">Português (Brasil)</option>
+                        <option value="es-ES">Espanhol</option>
+                    </select>
+                    <div class="fieldDescription">Nomes e idioma valem quando as bibliotecas são criadas. Depois, altere-os em Bibliotecas.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="slFormats">Formatos extras de séries (opcional)</label>
+                    <textarea id="slFormats" is="emby-textarea" class="textarea-mono emby-textarea" rows="3" placeholder="{serie} Cap {episodio}"></textarea>
+                    <div class="fieldDescription">Um por linha, para episódios que aparecem como filme. Campos: {serie}, {temporada}, {episodio} e {ano}. Só {episodio} é obrigatório.</div>
+                </div>
+                <button id="slTest" is="emby-button" type="button" class="raised block"><span>Testar formatos</span></button>
+                <div id="slResult" role="status" aria-live="polite" style="margin:1em 0"></div>
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Salvar</span></button>
+            </form>
+
+            <h2>Situação</h2>
+            <div id="slStatus" role="status"></div>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '6f0c2a52-58c1-4c1e-9f0b-7d6a4f3f2b19';
+            var page = document.querySelector('#SmartLibraryPage');
+            var timer = null;
+
+            function get(id) {
+                return page.querySelector('#' + id);
+            }
+
+            // File names come from the disk, so they are only ever added as text.
+            function add(parent, tag, text) {
+                var element = document.createElement(tag);
+                element.textContent = text;
+                parent.appendChild(element);
+                return element;
+            }
+
+            function addList(parent, lines) {
+                var list = add(parent, 'ul', '');
+                lines.forEach(function (line) { add(list, 'li', line); });
+            }
+
+            function formats() {
+                return get('slFormats').value.split('\n').map(function (f) { return f.trim(); }).filter(Boolean);
+            }
+
+            function preview() {
+                return ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('SmartLibrary/Preview'),
+                    data: JSON.stringify({ SourcePath: get('slSource').value, CustomFormats: formats() }),
+                    contentType: 'application/json',
+                    dataType: 'json'
+                });
+            }
+
+            function showErrors(errors) {
+                var box = get('slResult');
+                box.textContent = '';
+                add(box, 'strong', 'Corrija antes de salvar:');
+                addList(box, errors);
+            }
+
+            function fail() {
+                Dashboard.hideLoadingMsg();
+                get('slResult').textContent = 'Não foi possível falar com o servidor. Tente de novo.';
+            }
+
+            function showPreview(result) {
+                if (result.Errors.length) {
+                    showErrors(result.Errors);
+                    return;
+                }
+
+                var box = get('slResult');
+                box.textContent = '';
+                if (!result.Total) {
+                    add(box, 'p', 'Nenhum arquivo mudaria de filme para série.');
+                    return;
+                }
+
+                add(box, 'strong', result.Total + (result.Total === 1 ? ' arquivo passaria' : ' arquivos passariam') + ' de filme para série:');
+                addList(box, result.Changes.map(function (c) {
+                    return c.File + ' → ' + c.Show + (c.Year ? ' (' + c.Year + ')' : '') + ', T' + c.Season + ' E' + c.Episode;
+                }));
+            }
+
+            function showStatus(status) {
+                var box = get('slStatus');
+                box.textContent = '';
+                add(box, 'p', (status.IsOk ? '' : 'Atenção: ') + status.Message);
+                if (status.LastRun) {
+                    add(box, 'p', 'Última sincronização: ' + new Date(status.LastRun).toLocaleString());
+                }
+
+                if (status.Movies || status.Shows) {
+                    add(box, 'p', status.Movies + ' filmes · ' + status.Shows + ' séries · ' + status.Episodes + ' episódios');
+                }
+
+                if (status.Waiting) {
+                    add(box, 'p', 'Aguardando terminar de baixar ou copiar: ' + status.Waiting);
+                }
+
+                addList(box, status.Warnings);
+                if (status.Ignored.length) {
+                    var details = add(box, 'details', '');
+                    add(details, 'summary', 'Ignorados: ' + status.Ignored.length);
+                    addList(details, status.Ignored.map(function (i) { return i.File + ': ' + i.Reason; }));
+                }
+            }
+
+            function refreshStatus() {
+                ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('SmartLibrary/Status'), dataType: 'json' }).then(showStatus, function () {
+                    get('slStatus').textContent = 'Não foi possível ler a situação.';
+                });
+            }
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    get('slSource').value = config.SourcePath || '';
+                    get('slMovies').value = config.MoviesLibraryName;
+                    get('slShows').value = config.ShowsLibraryName;
+                    get('slLanguage').value = config.Language;
+                    get('slFormats').value = (config.CustomFormats || []).join('\n');
+                    Dashboard.hideLoadingMsg();
+                }, fail);
+                refreshStatus();
+                clearInterval(timer);
+                timer = setInterval(refreshStatus, 5000);
+            });
+
+            page.addEventListener('pagehide', function () {
+                clearInterval(timer);
+            });
+
+            get('slBrowse').addEventListener('click', function () {
+                var picker = new Dashboard.DirectoryBrowser();
+                picker.show({
+                    header: 'Pasta de mídia',
+                    path: get('slSource').value,
+                    callback: function (path) {
+                        if (path) {
+                            get('slSource').value = path;
+                        }
+
+                        picker.close();
+                    }
+                });
+            });
+
+            get('slTest').addEventListener('click', function () {
+                Dashboard.showLoadingMsg();
+                preview().then(function (result) {
+                    Dashboard.hideLoadingMsg();
+                    showPreview(result);
+                }, fail);
+            });
+
+            get('SmartLibraryForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                preview().then(function (result) {
+                    if (result.Errors.length) {
+                        Dashboard.hideLoadingMsg();
+                        showErrors(result.Errors);
+                        return;
+                    }
+
+                    get('slResult').textContent = '';
+                    return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.SourcePath = get('slSource').value.trim();
+                        config.MoviesLibraryName = get('slMovies').value.trim();
+                        config.ShowsLibraryName = get('slShows').value.trim();
+                        config.Language = get('slLanguage').value;
+                        config.CustomFormats = formats();
+                        config.PreparedViewPath = '';
+                        return ApiClient.updatePluginConfiguration(pluginId, config);
+                    }).then(function (saved) {
+                        Dashboard.processPluginConfigurationUpdateResult(saved);
+                    });
+                }).catch(fail);
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
