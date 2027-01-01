@@ -52,6 +52,60 @@ public class ViewPlannerTests
         Assert.Contains(video + ".en.forced.srt", links);
     }
 
+    /// <summary>Gets what follows the name of the video in the link of each subtitle.</summary>
+    private static List<string> SubtitleEndings(string video, params string[] others)
+    {
+        var plan = ViewPlanner.Plan(ClassifierTests.Classify([video, .. others]));
+        var link = plan.Single(pair => pair.Value.EndsWith("/" + video, StringComparison.Ordinal)).Key;
+        var stem = Path.ChangeExtension(link, null);
+        return plan.Keys.Where(key => key != link && key.StartsWith(stem, StringComparison.Ordinal)).Select(key => key[stem.Length..]).ToList();
+    }
+
+    [Theory]
+    [InlineData("F/Film.1984.mkv", "F/Subs/Film.1984.pt-BR.srt", ".pt-BR.srt")]
+    [InlineData("F/Film.1984.mkv", "F/Legenda/Film.1984.srt", ".srt")]
+    [InlineData("F/Film.1984.mkv", "F/Subs/English.srt", ".English.srt")]
+    [InlineData("F/Film.1984.mkv", "F/Subs/2_English.srt", ".English.srt")]
+    [InlineData("F/Film.1984.mkv", "F/Legendas/Português.srt", ".por.srt")]
+    [InlineData("F/Film.1984.mkv", "F/Subs/pt-BR/Film.1984.srt", ".pt-BR.srt")]
+    [InlineData("F/Film.1984.mkv", "F/Subs/Film.1984.Another.Release.1080p.BluRay.x264-GROUP.pt-BR.srt", ".Another.Release.1080p.BluRay.x264-GROUP.pt-BR.srt")]
+    [InlineData("F/Film.1984.mkv", "F/Subs/Totally.Different.Name.1984.1080p.BluRay.x264-GROUP.pt-BR.srt", ".pt-BR.srt")]
+    [InlineData("S/Show.S01E02.mkv", "S/Subs/Show.S01E02/3_English.srt", ".English.srt")]
+    [InlineData("S/Show.S01E02.1080p.mkv", "S/Subs/Show.S01E02.pt-BR.srt", ".Show.S01E02.pt-BR.srt")]
+    public void SubtitlesInASubfolderFollowTheirVideo(string video, string subtitle, string ending)
+        => Assert.Equal([ending], SubtitleEndings(video, subtitle));
+
+    [Theory]
+    [InlineData("S/Show.S01E02.mkv", "S/Show.S01E03.mkv", "S/Subs/English.srt")]
+    [InlineData("S/Show.S01E02.mkv", "S/Show.S01E03.mkv", "S/Subs/Show.S01E03.srt")]
+    [InlineData("S/Show.S01E02.mkv", "S/Show.S01E03.mkv", "S/Subs/S01E04.srt")]
+    [InlineData("F/Film.1984.mkv", "G/Other.1990.mkv", "G/Subs/English.srt")]
+    [InlineData("F/Film.1984.mkv", "G/Other.1990.mkv", "F/Extras/English.srt")]
+    public void SubtitlesOfSomethingElseStayOut(string video, string other, string subtitle)
+        => Assert.Empty(SubtitleEndings(video, other, subtitle));
+
+    [Fact]
+    public void CopiesOfASubtitleKeepBothAndTheLanguageLast()
+    {
+        Assert.Equal([".Legenda.srt", ".srt"], SubtitleEndings("F/Film.1984.mkv", "F/Film.1984.srt", "F/Legenda/Film.1984.srt"));
+        Assert.Equal([".Subs.pt-BR.srt", ".pt-BR.srt"], SubtitleEndings("F/Film.1984.mkv", "F/Film.1984.pt-BR.srt", "F/Subs/Film.1984.pt-BR.srt"));
+        Assert.Equal([".English.srt", ".Subs.2.English.srt", ".Subs.English.srt"], SubtitleEndings("F/Film.1984.mkv", "F/Subs/2_English.srt", "F/Subs/3_English.srt", "F/Subs/4_English.srt"));
+    }
+
+    [Fact]
+    public void SubtitlesInTwoFilesStayTogether()
+        => Assert.Equal(
+            [".Subs.idx", ".Subs.sub", ".srt", ".sub"],
+            SubtitleEndings("F/Film.1984.mkv", "F/Film.1984.srt", "F/Film.1984.sub", "F/Subs/Film.1984.idx", "F/Subs/Film.1984.sub"));
+
+    [Fact]
+    public void AGenericSubtitleWaitsWhileAnotherVideoOfTheFolderIsIncomplete()
+    {
+        var all = ClassifierTests.Classify(["S/Show.S01E02.mkv", "S/Show.S01E03.mkv", "S/Subs/English.srt"]);
+        var ready = all.Where(file => !file.File.RelativePath.Contains("E03", StringComparison.Ordinal)).ToList();
+        Assert.Single(ViewPlanner.Plan(ready, all));
+    }
+
     [Fact]
     public void LongTitlesFitTheFileSystem()
         => Assert.All(

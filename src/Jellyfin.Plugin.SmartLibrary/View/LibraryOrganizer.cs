@@ -62,7 +62,7 @@ public sealed class LibraryOrganizer(string sourcePath, string viewPath, string 
 
         var waiting = settle.Writing.Where(path => !known.Contains(path)).ToHashSet(StringComparer.Ordinal);
         var incomplete = classified.Where(file => settle.Incomplete.Contains(file.File.FullPath) && !known.Contains(file.File.FullPath)).ToList();
-        var plan = ViewPlanner.Plan(classified.Except(incomplete).Where(file => !waiting.Contains(file.File.FullPath)).ToList());
+        var plan = ViewPlanner.Plan(classified.Except(incomplete).Where(file => !waiting.Contains(file.File.FullPath)).ToList(), classified);
         if (plan.Count == 0 && linked.Count > 0)
         {
             // Far more likely a drive problem than every video being deleted at once.

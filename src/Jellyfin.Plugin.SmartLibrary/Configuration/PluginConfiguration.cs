@@ -23,4 +23,7 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// again on every run. The settings page clears it when saving.
     /// </summary>
     public string PreparedViewPath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the last metadata review applied to the titles that were already in the libraries.</summary>
+    public int MetadataReview { get; set; }
 }

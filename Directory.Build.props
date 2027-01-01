@@ -6,6 +6,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <JellyfinVersion>12.4.0</JellyfinVersion>
-    <Version>0.2.2.0</Version>
+    <Version>0.3.0.0</Version>
   </PropertyGroup>
 </Project>

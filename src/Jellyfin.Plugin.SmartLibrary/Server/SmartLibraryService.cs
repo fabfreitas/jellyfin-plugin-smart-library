@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Jellyfin.Plugin.SmartLibrary.Classification;
 using Jellyfin.Plugin.SmartLibrary.Configuration;
+using Jellyfin.Plugin.SmartLibrary.Metadata;
 using Jellyfin.Plugin.SmartLibrary.View;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Library;
@@ -17,9 +18,14 @@ public sealed class SmartLibraryService(
     ILibraryMonitor monitor,
     IApplicationPaths paths,
     IHostApplicationLifetime lifetime,
+    TmdbCatalog catalog,
+    MetadataAssistant assistant,
     ILogger<SmartLibraryService> logger) : BackgroundService
 {
     private const int FullScanThreshold = 100;
+
+    // Increase it when existing titles should go through the metadata rules again.
+    private const int CurrentReview = 1;
 
     private static readonly TimeSpan _settleTime = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan _interval = TimeSpan.FromMinutes(15);
@@ -53,7 +59,7 @@ public sealed class SmartLibraryService(
         {
             while (true)
             {
-                var next = await RunSafelyAsync(plugin).ConfigureAwait(false);
+                var next = await RunSafelyAsync(plugin, stoppingToken).ConfigureAwait(false);
                 if (await _wake.WaitAsync(next, stoppingToken).ConfigureAwait(false))
                 {
                     // Copying a folder raises many events; one run covers them all.
@@ -69,14 +75,14 @@ public sealed class SmartLibraryService(
         }
     }
 
-    private async Task<TimeSpan> RunSafelyAsync(Plugin plugin)
+    private async Task<TimeSpan> RunSafelyAsync(Plugin plugin, CancellationToken stoppingToken)
     {
         try
         {
-            return await RunAsync(plugin).ConfigureAwait(false);
+            return await RunAsync(plugin, stoppingToken).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // One failed run must not stop the following ones.
-        catch (Exception ex)
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "Smart Library could not synchronize");
@@ -85,7 +91,7 @@ public sealed class SmartLibraryService(
         }
     }
 
-    private async Task<TimeSpan> RunAsync(Plugin plugin)
+    private async Task<TimeSpan> RunAsync(Plugin plugin, CancellationToken stoppingToken)
     {
         var configuration = plugin.Configuration;
         if (string.IsNullOrWhiteSpace(configuration.SourcePath))
@@ -141,7 +147,18 @@ public sealed class SmartLibraryService(
         }
 
         warnings.AddRange(report.Sync!.Conflicts.Select(link => "Há um arquivo no lugar de um atalho: " + link));
+        if (!catalog.IsAvailable)
+        {
+            warnings.Add("Esta versão do Jellyfin não permite comparar durações nem buscar sinopses no idioma original.");
+        }
+
         Status = CreateStatus(report, warnings);
+        if (configuration.MetadataReview < CurrentReview && await assistant.ReviewAsync(stoppingToken).ConfigureAwait(false))
+        {
+            configuration.MetadataReview = CurrentReview;
+            plugin.SaveConfiguration();
+        }
+
         return report.Waiting > 0 ? _settleTime + _debounce : _interval;
     }
 

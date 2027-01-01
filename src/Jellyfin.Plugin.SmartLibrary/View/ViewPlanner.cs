@@ -15,19 +15,16 @@ public static partial class ViewPlanner
     // File systems limit a name to 255 bytes; this leaves room for the year, the episode and the tag.
     private const int MaxTitleBytes = 160;
 
-    private static readonly HashSet<string> _subtitles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".sup", ".smi"
-    };
-
     /// <summary>Gets the links to create: path below the view (separated by '/') to the absolute path of the original.</summary>
-    public static IReadOnlyDictionary<string, string> Plan(IReadOnlyList<ClassifiedFile> files)
+    /// <param name="files">The files to include.</param>
+    /// <param name="all">Every file of the media folder, when some of them are left out for now.</param>
+    public static IReadOnlyDictionary<string, string> Plan(IReadOnlyList<ClassifiedFile> files, IReadOnlyList<ClassifiedFile>? all = null)
     {
         var ordered = files.OrderBy(file => file.File.RelativePath, StringComparer.Ordinal).ToList();
         var shows = new ShowNames(ordered.Where(file => file.Kind == MediaKind.Episode));
         var movies = new Dictionary<string, string>(StringComparer.Ordinal);
         var links = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        var videos = new Dictionary<string, List<(string Stem, string Link)>>(StringComparer.Ordinal);
+        var subtitles = new SubtitlePlanner(all ?? files);
 
         foreach (var file in ordered.Where(file => file.Kind != MediaKind.Ignored))
         {
@@ -50,41 +47,11 @@ public static partial class ViewPlanner
 
             links[link + Path.GetExtension(file.File.FullPath)] = file.File.FullPath;
 
-            var (folder, fileName) = Split(file.File.RelativePath);
-            if (!videos.TryGetValue(folder, out var siblings))
-            {
-                videos[folder] = siblings = [];
-            }
-
-            siblings.Add((Path.GetFileNameWithoutExtension(fileName), link));
+            subtitles.AddVideo(file, link);
         }
 
-        foreach (var file in ordered.Where(file => _subtitles.Contains(Path.GetExtension(file.File.RelativePath))))
-        {
-            var (folder, fileName) = Split(file.File.RelativePath);
-            if (!videos.TryGetValue(folder, out var siblings))
-            {
-                continue;
-            }
-
-            // The longest match wins, so "Film.2.srt" belongs to "Film.2.mkv" and not to "Film.mkv".
-            var owner = siblings
-                .Where(video => fileName.StartsWith(video.Stem + ".", StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(video => video.Stem.Length)
-                .FirstOrDefault();
-            if (owner.Link is not null)
-            {
-                links[owner.Link + fileName[owner.Stem.Length..]] = file.File.FullPath;
-            }
-        }
-
+        subtitles.AddLinks(ordered, links);
         return links;
-    }
-
-    private static (string Folder, string Name) Split(string relativePath)
-    {
-        var slash = relativePath.LastIndexOf('/');
-        return slash < 0 ? (string.Empty, relativePath) : (relativePath[..slash], relativePath[(slash + 1)..]);
     }
 
     private static string WithYear(string title, int? year)
