@@ -196,7 +196,7 @@ try:
     status = call("GET", "/SmartLibrary/Status")
     check("status counts titles and lists ignored files", (status["Movies"], status["Shows"], status["Episodes"]) == (2, 2, 3) and status["Incomplete"] == [paused.name]
           and [i["File"] for i in status["Ignored"]] == ["console.iso"], status)
-    check("the view holds only links", all(p.is_symlink() or p.is_dir() for p in view.rglob("*")))
+    check("the view holds only links and its notes", all(p.is_symlink() or p.is_dir() or p.name == "LEIA-ME.txt" for p in view.rglob("*")))
     check("the media folder is untouched", source_files() == original)
 
     movie = next(i for i in items() if i["Name"].startswith("Quiet River"))
@@ -235,6 +235,17 @@ try:
     target.unlink()
     paused.unlink()
     expect("a deleted video leaves the library without a scan", BASE)
+
+    # The server skips empty libraries, so the last show leaving and the first one arriving need their own check.
+    shows = [p for p in media.iterdir() if p.name.startswith(("Harbor", "Vale"))]
+    (work / "shows").mkdir()
+    for show in shows:
+        show.rename(work / "shows" / show.name)
+    expect("the last show leaves the library", [i for i in BASE if i[0] == "Movie"])
+    for show in shows:
+        (work / "shows" / show.name).rename(show)
+    expect("the first show enters an empty library", BASE)
+
     now = next(f for f in call("GET", "/Library/VirtualFolders") if f["Name"] == "Mine")
     check("the existing library was not changed", all(now[k] == mine[k] for k in ("Locations", "CollectionType", "LibraryOptions")))
 except BaseException:

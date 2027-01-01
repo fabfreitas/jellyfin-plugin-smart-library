@@ -31,7 +31,7 @@ public sealed class LibraryOrganizerTests : IDisposable
         => new LibraryOrganizer(Source, View, Path.Combine(_root, "data", "links.json"), new Classifier(formats, 2027)).Run();
 
     private List<FileInfo> Links()
-        => new DirectoryInfo(View).EnumerateFiles("*", SearchOption.AllDirectories).ToList();
+        => new DirectoryInfo(View).EnumerateFiles("*.mkv", SearchOption.AllDirectories).ToList();
 
     [Fact]
     public void CreatesOnlyLinksAndNeverTouchesTheSource()
@@ -57,7 +57,7 @@ public sealed class LibraryOrganizerTests : IDisposable
         Run();
         File.Delete(Path.Combine(Source, "Harbor.Lights.S01E01.mkv"));
         Assert.Equal(1, Run().Sync!.Removed);
-        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(View, "Series")));
+        Assert.Equal([ViewSynchronizer.NoteName], Directory.GetFileSystemEntries(Path.Combine(View, "Series")).Select(Path.GetFileName));
         Assert.Single(Links());
     }
 

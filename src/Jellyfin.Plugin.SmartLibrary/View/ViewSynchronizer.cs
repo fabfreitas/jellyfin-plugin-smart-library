@@ -7,9 +7,16 @@ public sealed record SyncResult(int Created, int Removed, int Kept, IReadOnlyLis
     public IReadOnlyList<string> Changed { get; init; } = [];
 }
 
-/// <summary>Creates and removes links. It never writes to, moves or deletes a real file.</summary>
+/// <summary>Creates and removes links, plus one note per library. It never writes to, moves or deletes a real file.</summary>
 public sealed class ViewSynchronizer(string viewRoot, LinkManifest manifest)
 {
+    public const string NoteName = "LEIA-ME.txt";
+
+    private const string Note =
+        "Pasta criada pelo plugin Smart Library do Jellyfin.\n" +
+        "Aqui só há atalhos: os vídeos continuam na sua pasta de mídia.\n" +
+        "Não é preciso mexer aqui nem incluir esta pasta no backup.\n";
+
     private readonly string _root = Path.GetFullPath(viewRoot);
 
     public SyncResult Apply(IReadOnlyDictionary<string, string> plan)
@@ -38,8 +45,18 @@ public sealed class ViewSynchronizer(string viewRoot, LinkManifest manifest)
         var conflicts = new List<string>();
         var current = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        Directory.CreateDirectory(Path.Combine(_root, ViewPlanner.MoviesFolder));
-        Directory.CreateDirectory(Path.Combine(_root, ViewPlanner.ShowsFolder));
+        foreach (var library in new[] { ViewPlanner.MoviesFolder, ViewPlanner.ShowsFolder })
+        {
+            // The server skips a library whose folder is empty, taking it for an unplugged drive. Without the note,
+            // the first show would not appear and the last one would never leave.
+            var folder = Path.Combine(_root, library);
+            Directory.CreateDirectory(folder);
+            var note = Path.Combine(folder, NoteName);
+            if (!Path.Exists(note))
+            {
+                File.WriteAllText(note, Note);
+            }
+        }
 
         foreach (var (link, target) in plan)
         {

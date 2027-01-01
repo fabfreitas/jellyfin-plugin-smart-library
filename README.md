@@ -14,7 +14,7 @@ Aponte **uma única pasta** com filmes e séries misturados, e o plugin separa t
 
 ## Como funciona
 
-O plugin lê a sua pasta e cria, ao lado dela, uma pasta oculta só com atalhos (links simbólicos) organizados. O Jellyfin lê essa pasta organizada.
+O plugin lê a sua pasta e cria, ao lado dela, uma pasta oculta com atalhos (links simbólicos) organizados. O Jellyfin lê essa pasta organizada.
 
 ```
 /Volumes/MeuHD/
@@ -22,7 +22,7 @@ O plugin lê a sua pasta e cria, ao lado dela, uma pasta oculta só com atalhos 
 │   ├── Quiet.River.1984.1080p.mkv
 │   ├── Harbor Lights (2024)/S01E01.mkv
 │   └── Harbor.Lights.S01E02.720p.mkv               episódio solto
-└── .jellyfin-smart-library/                        só atalhos
+└── .jellyfin-smart-library/                        só atalhos e um LEIA-ME.txt
     ├── Filmes/
     │   └── Quiet River (1984)/…
     └── Series/
@@ -200,7 +200,7 @@ O projeto usa .NET 10. O GitHub Actions compila e testa cada mudança em Linux e
 dotnet test SmartLibrary.slnx
 ```
 
-Para publicar, atualize `Version` em `Directory.Build.props` e envie a tag correspondente, como `v0.2.0.0`.
+Para publicar, atualize `Version` em `Directory.Build.props` e envie a tag correspondente, como `v0.2.1.0`.
 
 | Pasta | Conteúdo |
 |---|---|
