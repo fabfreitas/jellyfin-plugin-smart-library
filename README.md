@@ -200,7 +200,7 @@ O projeto usa .NET 10. O GitHub Actions compila e testa cada mudança em Linux e
 dotnet test SmartLibrary.slnx
 ```
 
-Para publicar, atualize `Version` em `Directory.Build.props` e envie a tag correspondente, como `v0.2.1.0`.
+Para publicar, atualize `Version` em `Directory.Build.props` e envie a tag correspondente, como `v0.2.2.0`.
 
 | Pasta | Conteúdo |
 |---|---|

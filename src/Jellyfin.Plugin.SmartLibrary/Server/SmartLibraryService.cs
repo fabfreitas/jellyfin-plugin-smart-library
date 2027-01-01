@@ -137,7 +137,7 @@ public sealed class SmartLibraryService(
         }
         else
         {
-            Notify(report);
+            Notify(report, view);
         }
 
         warnings.AddRange(report.Sync!.Conflicts.Select(link => "Há um arquivo no lugar de um atalho: " + link));
@@ -145,7 +145,7 @@ public sealed class SmartLibraryService(
         return report.Waiting > 0 ? _settleTime + _debounce : _interval;
     }
 
-    private void Notify(OrganizeReport report)
+    private void Notify(OrganizeReport report, string view)
     {
         var changed = report.Sync!.Changed.Concat(report.Updated).ToList();
         if (changed.Count == 0)
@@ -154,7 +154,12 @@ public sealed class SmartLibraryService(
         }
 
         logger.LogInformation("Smart Library: {Created} links created, {Removed} removed, {Updated} videos updated", report.Sync.Created, report.Sync.Removed, report.Updated.Count);
-        if (changed.Count > FullScanThreshold)
+        // The server drops a change inside a library folder it has not read yet.
+        var isKnown = new[] { ViewPlanner.MoviesFolder, ViewPlanner.ShowsFolder }
+            .Select(library => Path.Combine(view, library))
+            .Where(library => changed.Any(path => path.StartsWith(library + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+            .All(library => libraries.FindByPath(library, true) is not null);
+        if (!isKnown || changed.Count > FullScanThreshold)
         {
             libraries.QueueLibraryScan();
             return;
