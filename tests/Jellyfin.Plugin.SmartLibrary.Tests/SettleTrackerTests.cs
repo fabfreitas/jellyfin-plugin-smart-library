@@ -106,7 +106,7 @@ public sealed class SettleTrackerTests : IDisposable
     {
         var file = Write("film.mkv", new string('\0', 9000), ageInSeconds: 3600);
         Assert.Single(_tracker.Observe([file], _none).Incomplete);
-        Assert.Empty(_tracker.Observe([file], [file]).Writing);
+        Assert.Empty(_tracker.Observe([file], new HashSet<string> { file }).Writing);
         Write("film.mkv", new string('a', 9000));
         Assert.Single(_tracker.Observe([file], _none).Writing);
         _clock.Advance(60);

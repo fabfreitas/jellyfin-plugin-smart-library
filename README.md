@@ -2,8 +2,7 @@
 
 Aponte **uma única pasta** com filmes e séries misturados, e o plugin separa tudo para o Jellyfin. Seus arquivos não são movidos, renomeados nem copiados.
 
-> **Em desenvolvimento: ainda não dá para instalar pelo Jellyfin.**
-> O núcleo (classificação, formatos extras e atalhos) existe e é testado. A tela de configuração, a criação das bibliotecas e a sincronização automática vêm na próxima etapa. Os trechos marcados com 🚧 descrevem como elas vão funcionar.
+> **Versão inicial.** Funciona com o Jellyfin 12.4. Ainda faltam a sinopse no idioma original, quando não houver em inglês, e o desempate de filmes com o mesmo nome.
 
 - [Como funciona](#como-funciona)
 - [Guia de configuração](#guia-de-configuração)
@@ -34,22 +33,32 @@ O plugin lê a sua pasta e cria, ao lado dela, uma pasta oculta só com atalhos 
 
 **Requisitos:** Jellyfin 12.4 ou mais novo, em macOS ou Linux. Windows não é suportado.
 
-### 1. Instalar 🚧
+### 1. Instalar
 
-1. No Jellyfin, abra **Painel → Plugins** e adicione o repositório do Smart Library. O endereço será publicado aqui na primeira versão.
-2. Instale o **Smart Library** e reinicie o Jellyfin.
+1. No Jellyfin, abra **Painel → Plugins → Gerenciar repositórios** e adicione um repositório com este endereço:
 
-### 2. Escolher a pasta 🚧
+   ```
+   https://github.com/fabfreitas/jellyfin-plugin-smart-library/releases/latest/download/manifest.json
+   ```
 
-Abra **Painel → Plugins → Smart Library** e preencha:
+2. Volte a **Plugins**, procure **Smart Library** e instale.
+3. Reinicie o Jellyfin.
+
+### 2. Escolher a pasta
+
+Abra **Painel → Plugins → Smart Library → Configurações** e preencha:
 
 | Campo | O que é | Exemplo |
 |---|---|---|
 | Pasta de mídia | A pasta com tudo misturado | `/Volumes/MeuHD/Midia` |
 | Filmes | Nome da biblioteca de filmes | `Filmes` |
 | Séries | Nome da biblioteca de séries | `Séries` |
-| Idioma | Idioma dos metadados | Inglês, depois o original |
+| Idioma | Idioma dos metadados | Inglês |
 | Formatos extras | Opcional. Veja [abaixo](#formatos-extras-de-séries) | `{serie} Cap {episodio}` |
+
+Escolha uma pasta **dentro** do disco, e não o disco inteiro: os atalhos ficam ao lado dela, no mesmo disco.
+
+Nomes e idioma valem quando as bibliotecas são criadas. Depois, altere-os nas bibliotecas do Jellyfin.
 
 Exemplos de pasta de mídia:
 
@@ -62,9 +71,29 @@ Exemplos de pasta de mídia:
 
 No Docker, monte a pasta que **contém** a mídia (`/srv:/media`), e não só a mídia, e com permissão de escrita. A pasta de atalhos é criada ao lado dela.
 
-### 3. Salvar 🚧
+### 3. Salvar
 
 O plugin cria as duas bibliotecas e faz a primeira varredura. Depois disso, é só colocar arquivos na pasta.
+
+A parte **Situação** da tela mostra a última sincronização, quantos títulos foram encontrados, os downloads incompletos e o que foi ignorado:
+
+```
+Tudo certo.
+Última sincronização: 01/01/2027 10:42
+10 filmes · 2 séries · 12 episódios
+Ignorados: 1
+```
+
+### Quando os vídeos aparecem
+
+| Situação | O que acontece |
+|---|---|
+| Arquivo novo | Entra cerca de 2 minutos depois de terminar de copiar ou baixar |
+| Download em andamento ou pausado | Fica de fora até terminar |
+| Arquivo apagado | Sai da biblioteca em cerca de 1 minuto |
+| HD desconectado | Nada muda. Ao reconectar, continua sozinho |
+
+Há também uma conferência completa a cada 15 minutos. Um download que estava pausado pode levar esse tempo para ser notado.
 
 Se você já tem bibliotecas apontando para a mesma pasta, cada título aparecerá duas vezes até você remover as antigas.
 
@@ -135,7 +164,7 @@ O que vem depois, como `720p`, é ignorado. Espaço, ponto, hífen e sublinhado 
 
 Os formatos extras só valem para arquivos que as regras do plugin não reconheceram. Se houver vários, vale o primeiro que combinar. Ao remover um formato, os arquivos voltam à classificação anterior.
 
-🚧 A tela terá um botão **Testar**, que mostra quais arquivos mudariam antes de salvar.
+O botão **Testar formatos** mostra quais arquivos mudariam de filme para série, antes de salvar.
 
 ## Segurança dos arquivos
 
@@ -144,6 +173,12 @@ Os formatos extras só valem para arquivos que as regras do plugin não reconhec
 - Se o HD for desconectado, ou a pasta ficar vazia de repente, ele não muda nada.
 
 ## Perguntas comuns
+
+**Um vídeo não apareceu. Por quê?**
+Veja a **Situação** na tela do plugin: ele pode estar incompleto ou na lista de ignorados. O plugin reconhece um download pausado quando o programa reserva o tamanho total do arquivo, como faz a maioria. Se o arquivo só vai crescendo e o download é pausado, ele pode aparecer antes da hora.
+
+**Mudei a pasta de mídia para outro disco. E as bibliotecas antigas?**
+O plugin cria novas e não apaga as antigas. Remova-as em **Painel → Bibliotecas**.
 
 **Os vídeos ficam duplicados no disco?**
 Não. Cada atalho só guarda o endereço do arquivo original.
@@ -165,10 +200,13 @@ O projeto usa .NET 10. O GitHub Actions compila e testa cada mudança em Linux e
 dotnet test SmartLibrary.slnx
 ```
 
+Para publicar, atualize `Version` em `Directory.Build.props` e envie a tag correspondente, como `v0.2.0.0`.
+
 | Pasta | Conteúdo |
 |---|---|
 | `src/…/Classification` | Decide se cada arquivo é filme, episódio ou ignorado |
-| `src/…/View` | Planeja, cria e remove os atalhos |
+| `src/…/View` | Planeja, cria e remove os atalhos; reconhece downloads incompletos |
+| `src/…/Server` | Sincronização automática, bibliotecas e tela |
 | `tests/integration` | Teste com o servidor Jellyfin em Docker |
 
 ## Licença
