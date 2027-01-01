@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Emby.Naming.Common;
 using Emby.Naming.TV;
@@ -26,27 +27,34 @@ public sealed partial class Classifier
 
     public IReadOnlyList<ClassifiedFile> Classify(IReadOnlyList<SourceFile> files)
     {
-        var sequences = FindNumberedSequences(files);
-        return files.Select(file => Classify(file, sequences)).ToList();
+        var entries = files.Select(Read).ToList();
+        var videos = entries.Where(entry => entry.Reason == IgnoreReason.None).ToList();
+        var sequences = FindNumberedSequences(videos);
+        var videosPerFolder = videos.CountBy(entry => entry.Folder).ToDictionary();
+        return entries.Select(entry => Classify(entry, sequences, videosPerFolder)).ToList();
     }
 
-    private ClassifiedFile Classify(SourceFile file, HashSet<(string Folder, string Key)> sequences)
+    private Entry Read(SourceFile file)
     {
-        var segments = file.RelativePath.Split('/');
+        // macOS may store "é" as two characters, so names are compared in the composed form.
+        var segments = file.RelativePath.Normalize(NormalizationForm.FormC).Split('/');
         var folders = segments[..^1];
         var name = Path.GetFileNameWithoutExtension(segments[^1]);
+        return new Entry(file, folders, string.Join('/', folders), name, GetIgnoreReason(folders, name, Path.GetExtension(segments[^1])));
+    }
 
-        var reason = GetIgnoreReason(folders, name, Path.GetExtension(segments[^1]));
-        if (reason != IgnoreReason.None)
+    private ClassifiedFile Classify(Entry entry, HashSet<(string Folder, string Key)> sequences, Dictionary<string, int> videosPerFolder)
+    {
+        if (entry.Reason != IgnoreReason.None)
         {
-            return new ClassifiedFile(file, MediaKind.Ignored) { Reason = reason };
+            return new ClassifiedFile(entry.File, MediaKind.Ignored) { Reason = entry.Reason };
         }
 
-        return FromEpisodeMarker(file, folders, name)
-            ?? FromSeasonFolder(file, folders, name)
-            ?? FromSequence(file, folders, name, sequences)
-            ?? FromCustomFormat(file, folders, name)
-            ?? AsMovie(file, name);
+        return FromEpisodeMarker(entry.File, entry.Folders, entry.Name)
+            ?? FromSeasonFolder(entry.File, entry.Folders, entry.Name)
+            ?? FromSequence(entry.File, entry.Folders, entry.Name, sequences)
+            ?? FromCustomFormat(entry.File, entry.Folders, entry.Name)
+            ?? AsMovie(entry, videosPerFolder[entry.Folder] == 1);
     }
 
     private IgnoreReason GetIgnoreReason(string[] folders, string name, string extension)
@@ -66,7 +74,7 @@ public sealed partial class Classifier
             return IgnoreReason.NotVideo;
         }
 
-        if (SampleName().IsMatch(name))
+        if (SampleName().IsMatch(name) || folders.Skip(1).Any(folder => SampleFolder().IsMatch(folder)))
         {
             return IgnoreReason.Sample;
         }
@@ -144,10 +152,20 @@ public sealed partial class Classifier
         return null;
     }
 
-    private ClassifiedFile AsMovie(SourceFile file, string name)
+    private ClassifiedFile AsMovie(Entry entry, bool isAloneInFolder)
     {
-        var (title, year) = TitleParser.Parse(name, _maxYear);
-        return new ClassifiedFile(file, MediaKind.Movie) { Title = title.Length > 0 ? title : name, Year = year };
+        var (title, year) = TitleParser.Parse(entry.Name, _maxYear);
+        if (year is null && isAloneInFolder && entry.Folders.Length > 0)
+        {
+            // "Quiet.River.1984/qr-1080p.mkv": the folder names the movie. A folder with several videos is a collection.
+            var folder = TitleParser.Parse(entry.Folders[^1], _maxYear);
+            if (folder.Year is not null)
+            {
+                (title, year) = folder;
+            }
+        }
+
+        return new ClassifiedFile(entry.File, MediaKind.Movie) { Title = title.Length > 0 ? title : entry.Name, Year = year };
     }
 
     private ClassifiedFile? AsEpisode(SourceFile file, string[] folders, string title, int? year, int season, int episode, int? ending)
@@ -156,6 +174,12 @@ public sealed partial class Classifier
         {
             (title, year) = GetTitleFromFolders(folders);
         }
+
+        // "Show (2024)/Season 01/Show.S01E01.mkv": the year is only in the folder.
+        year ??= folders.Reverse()
+            .Select(ParseShowFolder)
+            .FirstOrDefault(folder => folder.Year is not null && TitleParser.Key(folder.Title) == TitleParser.Key(title))
+            .Year;
 
         return title.Length == 0
             ? null
@@ -173,15 +197,20 @@ public sealed partial class Classifier
     {
         foreach (var folder in folders.Reverse())
         {
-            var season = SeasonMarker().Match(folder);
-            var (title, year) = TitleParser.Parse(season.Success ? folder[..season.Index] : folder, _maxYear);
-            if (title.Length > 0)
+            var show = ParseShowFolder(folder);
+            if (show.Title.Length > 0)
             {
-                return (title, year);
+                return show;
             }
         }
 
         return (string.Empty, null);
+    }
+
+    private (string Title, int? Year) ParseShowFolder(string folder)
+    {
+        var season = SeasonMarker().Match(folder);
+        return TitleParser.Parse(season.Success ? folder[..season.Index] : folder, _maxYear);
     }
 
     private static int? GetSeason(string[] folders)
@@ -202,16 +231,10 @@ public sealed partial class Classifier
         return SeasonPathParser.Parse("/" + folder, parent, false, false).SeasonNumber;
     }
 
-    private HashSet<(string Folder, string Key)> FindNumberedSequences(IReadOnlyList<SourceFile> files)
+    private HashSet<(string Folder, string Key)> FindNumberedSequences(List<Entry> videos)
     {
-        return files
-            .Where(file => _videoExtensions.Contains(Path.GetExtension(file.RelativePath)))
-            .Select(file =>
-            {
-                var slash = file.RelativePath.LastIndexOf('/');
-                var numbered = ParseNumbered(Path.GetFileNameWithoutExtension(file.RelativePath[(slash + 1)..]));
-                return (Folder: slash < 0 ? string.Empty : file.RelativePath[..slash], Numbered: numbered);
-            })
+        return videos
+            .Select(entry => (entry.Folder, Numbered: ParseNumbered(entry.Name)))
             .Where(item => item.Numbered is not null)
             .GroupBy(item => (item.Folder, TitleParser.Key(item.Numbered!.Value.Title)), item => item.Numbered!.Value.Episode)
             .Where(group => group.Distinct().Skip(1).Any())
@@ -231,7 +254,9 @@ public sealed partial class Classifier
         return title.Length > 0 ? (title, TitleParser.ToInt(match.Groups["episode"].Value)) : null;
     }
 
-    [GeneratedRegex(@"^(?<name>.*?)[ ._\-\[(]*(?<![a-z0-9])(?:s(?<season>[0-9]{1,4})[ ._\-]*e(?<episode>[0-9]{1,4})(?:(?:[ ._]*-?[ ._]*e|-)(?<ending>[0-9]{1,4})(?![a-z0-9]))*|(?<season>[0-9]{1,2})x(?<episode>[0-9]{2,3})(?:-(?:[0-9]{1,2}x)?(?<ending>[0-9]{2,3})(?![a-z0-9]))?)(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private sealed record Entry(SourceFile File, string[] Folders, string Folder, string Name, IgnoreReason Reason);
+
+    [GeneratedRegex(@"^(?<name>.*?)[ ._\-\[(]*(?<![a-z0-9])(?:s(?<season>[0-9]{1,4})[ ._\-]*e(?<episode>[0-9]{1,4})(?:(?:[ ._]*-?[ ._]*e|-)(?<ending>[0-9]{1,4})(?![a-z0-9]))*|(?<season>[0-9]{1,2})x(?!26[45](?![0-9]))(?<episode>[0-9]{2,3})(?:-(?:[0-9]{1,2}x)?(?<ending>[0-9]{2,3})(?![a-z0-9]))?)(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EpisodeMarker();
 
     [GeneratedRegex(@"(?:^|[ ._\-\[(])(?:episode|epis[oó]dio|ep|e|cap[ií]tulo|cap)[ ._\-]*(?<episode>[0-9]{1,4})(?![0-9])|^(?<episode>[0-9]{1,3})(?![0-9a-z])|[ _]-[ _]+(?<episode>[0-9]{1,3})(?![0-9a-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -248,6 +273,9 @@ public sealed partial class Classifier
 
     [GeneratedRegex(@"^sample(?:$|[ ._\-])|[ ._\-]sample$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SampleName();
+
+    [GeneratedRegex(@"^samples?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SampleFolder();
 
     [GeneratedRegex(@"(?:^|[ ._\-])trailer$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TrailerName();

@@ -27,6 +27,14 @@ public class ViewPlannerTests
             link => link.StartsWith("Series/Harbor Lights/", StringComparison.Ordinal));
 
     [Fact]
+    public void ShowsWithTheSameNameStayApartByTheYearOfTheirFolder()
+    {
+        var links = Plan("Harbor Lights (1990)/Season 01/Harbor.Lights.S01E01.mkv", "Harbor Lights (2024)/Season 01/Harbor.Lights.S01E01.mkv");
+        Assert.StartsWith("Series/Harbor Lights (1990)/", links[0]);
+        Assert.StartsWith("Series/Harbor Lights (2024)/", links[1]);
+    }
+
+    [Fact]
     public void CopiesOfTheSameTitleShareAFolderAndKeepBothFiles()
     {
         var links = Plan("a/Quiet.River.1984.mkv", "b/quiet.river.1984.mkv");

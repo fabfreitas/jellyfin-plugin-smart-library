@@ -82,11 +82,14 @@ As regras são aplicadas nesta ordem:
 | `Star Path - 05.mkv` e `Star Path - 06.mkv` na mesma pasta | Star Path, T1 E5 e E6 |
 | Um nome que combina com um [formato extra](#formatos-extras-de-séries) | Episódio |
 | `Station 13 (1995).mkv` | Filme |
+| `Quiet.River.1984.1080p/qr-1080p.mkv`, sozinho na pasta | Quiet River (1984): usa o nome da pasta |
 | Qualquer outro vídeo | Filme |
 
 **Episódio sem ano:** entra na série de mesmo nome, se só houver uma. Se houver duas com anos diferentes, fica separado.
 
 **São ignorados:** arquivos que não são vídeo, `.iso`, pastas `VIDEO_TS` e `BDMV`, amostras (`sample`), trailers e extras.
+
+**Filme dividido em partes** (`CD1`, `CD2`): ainda não é unido. As partes aparecem como versões do mesmo filme.
 
 **Legendas:** acompanham o vídeo quando estão na mesma pasta e começam com o mesmo nome, como `Filme.1984.mkv` e `Filme.1984.pt-BR.srt`. Subpastas de legendas ainda não são lidas.
 

@@ -31,7 +31,7 @@ public sealed partial class CustomFormat
     public static bool TryCreate(string? pattern, [NotNullWhen(true)] out CustomFormat? format, [NotNullWhen(false)] out string? error)
     {
         format = null;
-        pattern = pattern?.Trim() ?? string.Empty;
+        pattern = pattern?.Trim().Normalize(NormalizationForm.FormC) ?? string.Empty;
         error = pattern.Length switch
         {
             0 => "O formato está vazio.",

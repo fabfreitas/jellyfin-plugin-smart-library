@@ -20,6 +20,7 @@ NAME = "smart-library-test"
 FORMAT = "{serie} Cap {episodio}"
 VIDEOS = [
     "Quiet.River.1984.1080p-OTHER.mkv",
+    "copy/quiet.river.1984.720p.mkv",
     "Station 13 (1995)/Station 13 (1995).mkv",
     "Harbor Lights (2024)/Season 01/Harbor.Lights.S01E01.1080p.mkv",
     "Harbor.Lights.S01E02.720p.mkv",
@@ -58,7 +59,7 @@ def wait(what, check, seconds=120):
 def items():
     found = call("GET", "/Items?recursive=true&includeItemTypes=Movie,Series,Episode&fields=Path,MediaSources")["Items"]
     return sorted(
-        (i["Type"], i.get("SeriesName") or i["Name"], i.get("ParentIndexNumber") or 0, i.get("IndexNumber") or 0, i["Type"] == "Movie" and i.get("ProductionYear"), len(i.get("MediaSources") or []))
+        (i["Type"], i.get("SeriesName") or i["Name"], i.get("ParentIndexNumber") or 0, i.get("IndexNumber") or 0, i["Type"] != "Episode" and i.get("ProductionYear"), len(i.get("MediaSources") or []))
         for i in found), found
 
 
@@ -81,6 +82,7 @@ subprocess.run(
 for video in VIDEOS:
     (media / video).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(clip, media / video)
+(media / "Harbor.Lights.S01E02.720p.pt-BR.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nOi\n", encoding="utf-8")
 organize()
 
 target = config / "plugins/Smart Library"
@@ -114,11 +116,11 @@ try:
     call("POST", "/Library/Refresh")
 
     base = [
-        ("Movie", "Quiet River (1984)", 0, 0, 1984, 1),
-        ("Series", "Harbor Lights", 0, 0, False, 0),
+        ("Movie", "Quiet River (1984)", 0, 0, 1984, 2),
+        ("Series", "Harbor Lights", 0, 0, 2024, 0),
         ("Episode", "Harbor Lights", 1, 1, False, 1),
         ("Episode", "Harbor Lights", 1, 2, False, 2),
-        ("Series", "Vale Dourado", 0, 0, False, 0),
+        ("Series", "Vale Dourado", 0, 0, None, 0),
         ("Episode", "Vale Dourado", 1, 45, False, 1),
     ]
     expect("movies and shows separated, copies merged as versions", base + [("Movie", "Station 13 (1995)", 0, 0, 1995, 1)])
@@ -127,6 +129,12 @@ try:
     if call("GET", f"/Videos/{movie['Id']}/stream?static=true", raw=True) != clip.read_bytes():
         sys.exit("FAILED: the stream differs from the original file")
     print("ok: playback through the link is identical to the original")
+
+    episode = next(i for i in items()[1] if i["Type"] == "Episode" and i.get("IndexNumber") == 2)
+    streams = [s for source in episode["MediaSources"] for s in source["MediaStreams"] if s["Type"] == "Subtitle"]
+    if len(streams) != 1 or not streams[0]["IsExternal"] or not (streams[0].get("Language") or "").lower().startswith(("pt", "por")):
+        sys.exit(f"FAILED: subtitle not attached: {streams}")
+    print("ok: subtitle attached with its language")
 
     shutil.rmtree(media / "Station 13 (1995)")
     organize()
