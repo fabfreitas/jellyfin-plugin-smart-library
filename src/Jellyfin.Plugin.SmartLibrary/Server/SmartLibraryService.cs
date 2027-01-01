@@ -105,18 +105,19 @@ public sealed class SmartLibraryService(
         var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(configuration.SourcePath.Trim()));
         if (source != _source)
         {
-            StopWatching();
             _tracker = new SettleTracker(_settleTime, TimeProvider.System);
             _source = source;
         }
 
-        // Watching starts before reading, so nothing that arrives in between is missed.
+        // A watcher can go silent after a folder is moved or a drive returns, so every run starts a new one.
+        // It starts before reading, so nothing that arrives in between is missed.
+        StopWatching();
         Watch(source);
         var formats = ParseFormats(configuration.CustomFormats, out var warnings);
         var report = new LibraryOrganizer(source, view, GetManifestPath(view), new Classifier(formats), _tracker).Run();
         if (report.Status != OrganizeStatus.Completed)
         {
-            // The watcher of an unplugged drive stays silent after it returns.
+            // Keeping a watcher on a drive could prevent it from being ejected.
             StopWatching();
             Status = new SyncStatus(false, report.Status == OrganizeStatus.SourceUnavailable
                 ? "A pasta de mídia não está acessível. O disco está conectado? Nada foi alterado."
@@ -233,7 +234,7 @@ public sealed class SmartLibraryService(
 
     private void Watch(string source)
     {
-        if (_watcher is not null || !Directory.Exists(source))
+        if (!Directory.Exists(source))
         {
             return;
         }
