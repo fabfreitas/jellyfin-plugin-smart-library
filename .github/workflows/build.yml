@@ -34,7 +34,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet test SmartLibrary.slnx -c Release "-p:JellyfinVersion=$JELLYFIN_PACKAGES"
 
-  server:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -47,12 +47,23 @@ jobs:
         with:
           name: plugin
           path: ${{ env.PLUGIN }}
+
+  server:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugin
+          path: plugin
       - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-      - run: python3 tests/integration/run.py "$JELLYFIN_IMAGE" "$PLUGIN"
+      - run: python3 tests/integration/run.py "$JELLYFIN_IMAGE" plugin/Jellyfin.Plugin.SmartLibrary.dll
 
   metadata:
     # Uses the real TMDb, so it is apart from the checks that need no internet.
-    needs: server
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
