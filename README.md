@@ -2,11 +2,12 @@
 
 Aponte **uma única pasta** com filmes e séries misturados, e o plugin separa tudo para o Jellyfin. Seus arquivos não são movidos, renomeados nem copiados.
 
-> **Versão inicial.** Funciona com o Jellyfin 12.4. Ainda faltam a sinopse no idioma original, quando não houver em inglês, e o desempate de filmes com o mesmo nome.
+> **Versão inicial.** Funciona com o Jellyfin 12.4.
 
 - [Como funciona](#como-funciona)
 - [Guia de configuração](#guia-de-configuração)
 - [Nomes reconhecidos](#nomes-reconhecidos)
+- [Identificação e sinopses](#identificação-e-sinopses)
 - [Formatos extras de séries](#formatos-extras-de-séries)
 - [Segurança dos arquivos](#segurança-dos-arquivos)
 - [Perguntas comuns](#perguntas-comuns)
@@ -127,7 +128,27 @@ As regras são aplicadas nesta ordem:
 
 **Filme dividido em partes** (`CD1`, `CD2`): ainda não é unido. As partes aparecem como versões do mesmo filme.
 
-**Legendas:** acompanham o vídeo quando estão na mesma pasta e começam com o mesmo nome, como `Filme.1984.mkv` e `Filme.1984.pt-BR.srt`. Subpastas de legendas ainda não são lidas.
+### Legendas
+
+| Onde está | Quando acompanha o vídeo |
+|---|---|
+| Ao lado do vídeo | Começa com o mesmo nome: `Filme.1984.mkv` e `Filme.1984.pt-BR.srt` |
+| `Legendas/Filme.1984.pt-BR.srt` | Começa com o mesmo nome |
+| `Subs/2_English.srt` | Só há um vídeo na pasta acima |
+| `Subs/Serie.S01E02/English.srt` | A subpasta tem o nome do episódio |
+| `Subs/Serie.S01E02.srt` | O número do episódio é o mesmo |
+
+São lidas as subpastas `Sub`, `Subs`, `Subtitle`, `Subtitles`, `Legenda` e `Legendas`.
+
+## Identificação e sinopses
+
+O Jellyfin procura cada título no TMDb. O plugin ajuda em dois casos, só nas bibliotecas dele:
+
+**Filme com nome ambíguo:** quando nenhum resultado de ano próximo tem exatamente o nome do arquivo, o Jellyfin costuma ficar com o primeiro da lista. O plugin compara a duração do vídeo com a dos resultados e escolhe o único com até 3 minutos de diferença. Se houver dúvida, vale a escolha do Jellyfin.
+
+**Sinopse vazia em inglês:** o plugin busca no idioma original do título.
+
+Uma identificação diferente da automática, como a que você faz em **Identificar**, não é alterada. Para a comparação funcionar, o nome do arquivo ou da pasta precisa ter o ano.
 
 ## Formatos extras de séries
 
@@ -196,6 +217,9 @@ Só o atalho é apagado, e ele volta na próxima sincronização. Para apagar de
 **Preciso incluir a pasta oculta no backup?**
 Não. O plugin a recria. Alguns programas seguem atalhos e copiariam os vídeos outra vez, então deixe-a de fora.
 
+**Um filme foi identificado errado. E agora?**
+Use **Identificar** no menu do filme. Se outro filme tiver exatamente o mesmo nome e um ano próximo, o plugin não troca sozinho, porque versões estendidas têm durações diferentes.
+
 **Um filme apareceu como série, ou o contrário. E agora?**
 Se um episódio virou filme, cadastre um formato extra. Nos outros casos, abra uma issue com o nome do arquivo.
 
@@ -207,12 +231,13 @@ O projeto usa .NET 10. O GitHub Actions compila e testa cada mudança em Linux e
 dotnet test SmartLibrary.slnx
 ```
 
-Para publicar, atualize `Version` em `Directory.Build.props` e envie a tag correspondente, como `v0.2.2.0`.
+Para publicar, atualize `Version` em `Directory.Build.props` e envie a tag correspondente, como `v0.3.0.0`.
 
 | Pasta | Conteúdo |
 |---|---|
 | `src/…/Classification` | Decide se cada arquivo é filme, episódio ou ignorado |
 | `src/…/View` | Planeja, cria e remove os atalhos; reconhece downloads incompletos |
+| `src/…/Metadata` | Identifica filmes pela duração e busca sinopses no idioma original |
 | `src/…/Server` | Sincronização automática, bibliotecas e tela |
 | `tests/integration` | Teste com o servidor Jellyfin em Docker |
 

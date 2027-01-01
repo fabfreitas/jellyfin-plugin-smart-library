@@ -4,7 +4,7 @@ namespace Jellyfin.Plugin.SmartLibrary.Metadata;
 public static class OriginalLanguage
 {
     // TMDb answers in the European or mainland variant of these unless the country is given.
-    private static readonly HashSet<string> _regional = new(StringComparer.Ordinal) { "pt-BR", "es-MX", "es-AR", "fr-CA", "zh-TW", "zh-HK" };
+    private static readonly string[] _regional = ["pt-BR", "es-MX", "es-AR", "fr-CA", "zh-TW", "zh-HK"];
 
     /// <returns>The languages in order, or none if the original is the language already searched.</returns>
     public static IReadOnlyList<string> GetSearchOrder(string? original, IEnumerable<string> countries, string? preferred)
@@ -14,7 +14,9 @@ public static class OriginalLanguage
             return [];
         }
 
+        // Many titles have no country, so the other variants come last instead of being left out.
         var regional = countries.Select(country => original + "-" + country).Where(_regional.Contains);
-        return [.. regional.Append(original).Where(language => !string.Equals(language, preferred, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal)];
+        var others = _regional.Where(language => language.StartsWith(original + "-", StringComparison.Ordinal));
+        return [.. regional.Append(original).Concat(others).Where(language => !string.Equals(language, preferred, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal)];
     }
 }
