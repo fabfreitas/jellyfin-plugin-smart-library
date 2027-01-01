@@ -71,6 +71,14 @@ Exemplos de pasta de mídia:
 
 No Docker, monte a pasta que **contém** a mídia (`/srv:/media`), e não só a mídia, e com permissão de escrita. A pasta de atalhos é criada ao lado dela.
 
+### Já tem bibliotecas nessa pasta?
+
+Remova as antigas **antes** de salvar no plugin. O Jellyfin só devolve o histórico de assistidos quando um título é criado: se as novas já existirem, o histórico não aparece nelas.
+
+1. Faça um backup em **Painel → Backups**.
+2. Remova as bibliotecas antigas em **Painel → Bibliotecas**. Os vídeos não são apagados.
+3. Espere a varredura da biblioteca terminar e siga para o próximo passo.
+
 ### 3. Salvar
 
 O plugin cria as duas bibliotecas e faz a primeira varredura. Depois disso, é só colocar arquivos na pasta.
@@ -95,7 +103,6 @@ Ignorados: 1
 
 Há também uma conferência completa a cada 15 minutos. Um download que estava pausado pode levar esse tempo para ser notado.
 
-Se você já tem bibliotecas apontando para a mesma pasta, cada título aparecerá duas vezes até você remover as antigas.
 
 ## Nomes reconhecidos
 
