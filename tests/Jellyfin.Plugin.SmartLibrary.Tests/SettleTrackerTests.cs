@@ -8,6 +8,7 @@ public sealed class SettleTrackerTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("smart-library-").FullName;
     private readonly Clock _clock = new();
     private readonly SettleTracker _tracker;
+    private readonly HashSet<string> _none = [];
 
     public SettleTrackerTests()
     {
@@ -30,24 +31,24 @@ public sealed class SettleTrackerTests : IDisposable
     {
         var old = Write("old.mkv", "a", ageInSeconds: 3600);
         var recent = Write("recent.mkv", "a");
-        Assert.Equal([recent], _tracker.Observe([old, recent]).Writing);
+        Assert.Equal([recent], _tracker.Observe([old, recent], _none).Writing);
     }
 
     [Fact]
     public void ANewFileWaitsUntilItStopsGrowing()
     {
-        _tracker.Observe([]);
+        _tracker.Observe([], _none);
 
         // Copies may keep the original date, so the date alone never makes a new file ready.
         var file = Write("new.mkv", "a", ageInSeconds: 3600);
-        Assert.Single(_tracker.Observe([file]).Writing);
+        Assert.Single(_tracker.Observe([file], _none).Writing);
         _clock.Advance(59);
         Write("new.mkv", "ab", ageInSeconds: 3600);
-        Assert.Single(_tracker.Observe([file]).Writing);
+        Assert.Single(_tracker.Observe([file], _none).Writing);
         _clock.Advance(59);
-        Assert.Single(_tracker.Observe([file]).Writing);
+        Assert.Single(_tracker.Observe([file], _none).Writing);
         _clock.Advance(1);
-        var result = _tracker.Observe([file]);
+        var result = _tracker.Observe([file], _none);
         Assert.Empty(result.Writing);
         Assert.Empty(result.Updated);
     }
@@ -56,13 +57,13 @@ public sealed class SettleTrackerTests : IDisposable
     public void AFileThatChangesLaterIsReportedOnceItSettles()
     {
         var file = Write("film.mkv", "a", ageInSeconds: 3600);
-        _tracker.Observe([file]);
+        _tracker.Observe([file], _none);
         Write("film.mkv", "abc");
-        Assert.Empty(_tracker.Observe([file]).Updated);
+        Assert.Empty(_tracker.Observe([file], _none).Updated);
         _clock.Advance(60);
-        Assert.Equal([file], _tracker.Observe([file]).Updated);
+        Assert.Equal([file], _tracker.Observe([file], _none).Updated);
         _clock.Advance(60);
-        Assert.Empty(_tracker.Observe([file]).Updated);
+        Assert.Empty(_tracker.Observe([file], _none).Updated);
     }
 
     [Fact]
@@ -83,6 +84,35 @@ public sealed class SettleTrackerTests : IDisposable
         Assert.Equal((1, 0), (report.Sync!.Created, report.Waiting));
         Assert.Single(report.Sync.Changed);
         Assert.StartsWith(Path.Combine(view, "Filmes", "Film (1984)"), Assert.Single(report.Updated));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(10, true)]
+    [InlineData(60, true)]
+    [InlineData(100, true)]
+    public void RecognizesPausedDownloads(int missingPercent, bool incomplete)
+    {
+        var content = new byte[1_000_000];
+        new Random(1).NextBytes(content);
+        Array.Clear(content, content.Length / 100 * (100 - missingPercent), content.Length / 100 * missingPercent);
+        var path = Path.Combine(_root, "file.mkv");
+        File.WriteAllBytes(path, content);
+        Assert.Equal(incomplete, DownloadCheck.IsIncomplete(path));
+    }
+
+    [Fact]
+    public void APausedDownloadWaitsUntilItIsComplete()
+    {
+        var file = Write("film.mkv", new string('\0', 9000), ageInSeconds: 3600);
+        Assert.Single(_tracker.Observe([file], _none).Incomplete);
+        Assert.Empty(_tracker.Observe([file], [file]).Writing);
+        Write("film.mkv", new string('a', 9000));
+        Assert.Single(_tracker.Observe([file], _none).Writing);
+        _clock.Advance(60);
+        var result = _tracker.Observe([file], _none);
+        Assert.Empty(result.Writing);
+        Assert.Empty(result.Incomplete);
     }
 
     private sealed class Clock : TimeProvider

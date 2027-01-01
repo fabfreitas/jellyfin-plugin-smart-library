@@ -205,6 +205,7 @@ public sealed class SmartLibraryService(
                 .Distinct(StringComparer.Ordinal)
                 .Count(),
             Waiting = report.Waiting,
+            Incomplete = report.Incomplete,
             Warnings = warnings,
             Ignored = report.Files
                 .Where(file => file.Kind == MediaKind.Ignored && file.Reason != IgnoreReason.NotVideo)

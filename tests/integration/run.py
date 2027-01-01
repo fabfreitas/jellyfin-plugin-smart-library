@@ -120,6 +120,11 @@ for video in VIDEOS:
     shutil.copy(clip, media / video)
     os.utime(media / video, (time.time() - 3600,) * 2)
 (media / "Harbor.Lights.S01E02.720p.pt-BR.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nOi\n", encoding="utf-8")
+# A paused download: the full size is reserved, but only part of it was written.
+paused = media / "Harbor.Lights.S01E04.mkv"
+paused.write_bytes(clip.read_bytes()[:clip.stat().st_size // 2])
+os.truncate(paused, clip.stat().st_size)
+os.utime(paused, (time.time() - 3600,) * 2)
 (media / "console.iso").write_bytes(b"x")
 
 
@@ -189,7 +194,7 @@ try:
     check("libraries use the chosen names and language", {"Filmes", "Séries", "Mine"} == set(folders)
           and all(folders[n]["LibraryOptions"]["PreferredMetadataLanguage"] == "en" for n in ("Filmes", "Séries")), list(folders))
     status = call("GET", "/SmartLibrary/Status")
-    check("status counts titles and lists ignored files", (status["Movies"], status["Shows"], status["Episodes"]) == (2, 2, 3)
+    check("status counts titles and lists ignored files", (status["Movies"], status["Shows"], status["Episodes"]) == (2, 2, 3) and status["Incomplete"] == [paused.name]
           and [i["File"] for i in status["Ignored"]] == ["console.iso"], status)
     check("the view holds only links", all(p.is_symlink() or p.is_dir() for p in view.rglob("*")))
     check("the media folder is untouched", source_files() == original)
@@ -210,8 +215,9 @@ try:
         target.write_bytes(data[:len(data) * part // 8])
         time.sleep(5)
     check("a growing file is not added", summary() == sorted(BASE, key=str), summary())
-    grown = BASE + [("Episode", "Harbor Lights", 1, 3, False, 1)]
-    expect("a finished download is added without a scan", grown, 240)
+    shutil.copyfile(clip, paused)
+    grown = BASE + [("Episode", "Harbor Lights", 1, 4, False, 1)] + [("Episode", "Harbor Lights", 1, 3, False, 1)]
+    expect("finished downloads are added without a scan", grown, 240)
 
     def station_runtime():
         ticks = next(i for i in items() if i["Name"].startswith("Station"))["MediaSources"][0].get("RunTimeTicks") or 0
@@ -227,6 +233,7 @@ try:
     wait("it recovers by itself", status_is(True, "Tudo certo"))
 
     target.unlink()
+    paused.unlink()
     expect("a deleted video leaves the library without a scan", BASE)
     now = next(f for f in call("GET", "/Library/VirtualFolders") if f["Name"] == "Mine")
     check("the existing library was not changed", all(now[k] == mine[k] for k in ("Locations", "CollectionType", "LibraryOptions")))

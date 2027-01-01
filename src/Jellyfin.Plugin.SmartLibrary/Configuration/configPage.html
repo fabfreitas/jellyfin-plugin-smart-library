@@ -41,7 +41,7 @@
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="slFormats">Formatos extras de séries (opcional)</label>
-                    <textarea id="slFormats" is="emby-textarea" class="textarea-mono emby-textarea" rows="3" placeholder="{serie} Cap {episodio}"></textarea>
+                    <textarea id="slFormats" is="emby-textarea" class="textarea-mono emby-textarea" rows="3" style="display:block;width:100%;box-sizing:border-box" placeholder="{serie} Cap {episodio}"></textarea>
                     <div class="fieldDescription">Um por linha, para episódios que aparecem como filme. Campos: {serie}, {temporada}, {episodio} e {ano}. Só {episodio} é obrigatório.</div>
                 </div>
                 <button id="slTest" is="emby-button" type="button" class="raised block"><span>Testar formatos</span></button>
@@ -135,6 +135,11 @@
 
                 if (status.Waiting) {
                     add(box, 'p', 'Aguardando terminar de baixar ou copiar: ' + status.Waiting);
+                }
+
+                if (status.Incomplete.length) {
+                    add(box, 'p', 'Downloads incompletos, que entram quando terminarem:');
+                    addList(box, status.Incomplete);
                 }
 
                 addList(box, status.Warnings);

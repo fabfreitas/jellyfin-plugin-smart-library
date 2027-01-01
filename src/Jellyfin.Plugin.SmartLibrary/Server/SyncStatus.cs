@@ -16,6 +16,8 @@ public sealed record SyncStatus(bool IsOk, string Message)
 
     public int Waiting { get; init; }
 
+    public IReadOnlyList<string> Incomplete { get; init; } = [];
+
     public IReadOnlyList<IgnoredFile> Ignored { get; init; } = [];
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
